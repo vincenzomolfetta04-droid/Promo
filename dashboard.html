@@ -108,15 +108,18 @@
       </div>
       <div id="genMsg" class="muted" style="margin-top:14px"></div>
       <div class="row" id="genDl" style="margin-top:14px; display:none">
-        <button class="ghost" id="dlLotto">Scarica CSV di questo lotto</button>
-        <button class="ghost" id="dlAll">Scarica CSV di tutti i buoni</button>
+        <button class="ghost" id="dlLotto">CSV di questo lotto</button>
+        <button class="ghost" id="dlLottoX">Excel di questo lotto</button>
+        <button class="ghost" id="dlAll">CSV di tutti</button>
+        <button class="ghost" id="dlAllX">Excel di tutti</button>
       </div>
       <div class="note">I codici hanno formato <b>AA00AA</b> (lettere senza I/O, cifre senza 0/1, per evitare errori di lettura). Il numero generato lo decidi tu.</div>
     </div>
     <div class="box" style="margin-top:14px">
       <h2 class="sec">Esporta</h2>
       <p class="muted">Scarica tutti i codici con il loro stato (per archivio o per la stampa unione).</p>
-      <button class="ghost" id="dlAll2">Scarica CSV di tutti i buoni</button>
+      <button class="ghost" id="dlAll2">Scarica CSV</button>
+      <button class="ghost" id="dlAll2X">Scarica Excel</button>
     </div>
   </section>
 
@@ -193,6 +196,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script>
   const CFG = (window.PROMO_CONFIG || {});
@@ -338,25 +342,62 @@
     $('genDl').style.display='flex';
     caricaPanoramica(); caricaConversione();
   });
+  // --- download del lotto appena generato ---
   $('dlLotto').addEventListener('click', ()=>{
     if (!ultimoLotto.length) return;
     const righe = ultimoLotto.map(x=>x.numero+';'+x.code).join('\n');
     scaricaCSV('buoni-lotto.csv', 'numero;codice\n' + righe + '\n');
   });
-  $('dlAll').addEventListener('click', esportaTutti);
-  $('dlAll2').addEventListener('click', esportaTutti);
+  $('dlLottoX').addEventListener('click', ()=>{
+    if (!ultimoLotto.length || !excelPronto()) return;
+    const ws = XLSX.utils.json_to_sheet(ultimoLotto.map(x=>({ 'Numero':x.numero, 'Codice':x.code })));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Lotto');
+    XLSX.writeFile(wb, 'buoni-lotto.xlsx');
+  });
 
-  async function esportaTutti(){
+  // --- download di tutti i buoni ---
+  $('dlAll').addEventListener('click', esportaTuttiCSV);
+  $('dlAll2').addEventListener('click', esportaTuttiCSV);
+  $('dlAllX').addEventListener('click', esportaTuttiExcel);
+  $('dlAll2X').addEventListener('click', esportaTuttiExcel);
+
+  function excelPronto(){
+    if (typeof XLSX === 'undefined'){ alert('Libreria Excel non caricata: controlla la connessione e riprova.'); return false; }
+    return true;
+  }
+  async function fetchBuoni(){
     const { data, error } = await sb.from('buoni')
       .select('numero,code,stato,pv_assegnato,lotto,creato_at,attivato_at,utilizzato_at,utilizzato_pv').order('numero');
-    if (error){ alert('Errore export: '+error.message); return; }
+    if (error){ alert('Errore export: '+error.message); return null; }
+    return data||[];
+  }
+  function rigaBuono(b){
+    return {
+      'Numero': b.numero,
+      'Codice': b.code,
+      'Stato': b.stato,
+      'PV assegnato': b.pv_assegnato ? (pvMap[b.pv_assegnato]||'') : '',
+      'Lotto': b.lotto||'',
+      'Creato': fmtDate(b.creato_at),
+      'Attivato online': fmtDate(b.attivato_at),
+      'Usato in negozio': fmtDate(b.utilizzato_at),
+      'PV riscatto': b.utilizzato_pv ? (pvMap[b.utilizzato_pv]||'') : ''
+    };
+  }
+  async function esportaTuttiCSV(){
+    const data = await fetchBuoni(); if (!data) return;
     let csv='numero;codice;stato;pv_assegnato;lotto;creato;attivato_online;usato_in_negozio;pv_riscatto\n';
-    (data||[]).forEach(b=>{
-      csv += [b.numero, b.code, b.stato, (b.pv_assegnato?pvMap[b.pv_assegnato]||'':''), b.lotto||'',
-              fmtDate(b.creato_at), fmtDate(b.attivato_at), fmtDate(b.utilizzato_at),
-              (b.utilizzato_pv?pvMap[b.utilizzato_pv]||'':'')].join(';') + '\n';
+    data.forEach(b=>{ const o=rigaBuono(b);
+      csv += [o.Numero,o.Codice,o.Stato,o['PV assegnato'],o.Lotto,o.Creato,o['Attivato online'],o['Usato in negozio'],o['PV riscatto']].join(';')+'\n';
     });
     scaricaCSV('tutti-i-buoni.csv', csv);
+  }
+  async function esportaTuttiExcel(){
+    if (!excelPronto()) return;
+    const data = await fetchBuoni(); if (!data) return;
+    const ws = XLSX.utils.json_to_sheet(data.map(rigaBuono));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Buoni');
+    XLSX.writeFile(wb, 'tutti-i-buoni.xlsx');
   }
 
   function scaricaCSV(nome, contenuto){
