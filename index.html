@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Attiva il tuo buono</title>
+<style>
+  :root{ --accento:#C9A24B; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; }
+  body{
+    background:#000; color:#fff;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    min-height:100dvh; padding:24px;
+  }
+  .card{ width:100%; max-width:420px; text-align:center; }
+  .logo{ max-width:180px; max-height:120px; margin:0 auto 28px; display:block; }
+  .logo-fallback{ font-size:26px; font-weight:700; letter-spacing:.14em; margin-bottom:28px; }
+  h1{ font-size:clamp(22px,6vw,28px); font-weight:600; margin:0 0 8px; line-height:1.25; }
+  p.sub{ color:#9a9a9a; font-size:15px; margin:0 0 30px; line-height:1.5; }
+  form{ display:flex; flex-direction:column; gap:14px; }
+  input{
+    width:100%; text-align:center; font-size:26px; font-weight:600;
+    letter-spacing:.35em; text-transform:uppercase;
+    padding:18px 12px; border-radius:14px; border:1.5px solid #333;
+    background:#0d0d0d; color:#fff; outline:none; transition:border-color .15s;
+  }
+  input::placeholder{ color:#4a4a4a; letter-spacing:.2em; }
+  input:focus{ border-color:var(--accento); }
+  button{
+    width:100%; padding:17px; font-size:17px; font-weight:700; cursor:pointer;
+    border:0; border-radius:14px; background:var(--accento); color:#000;
+    transition:opacity .15s;
+  }
+  button:disabled{ opacity:.5; cursor:default; }
+  .msg{ margin-top:24px; border-radius:14px; padding:22px 18px; display:none; }
+  .msg.show{ display:block; animation:fade .3s ease; }
+  @keyframes fade{ from{opacity:0; transform:translateY(6px);} to{opacity:1;transform:none;} }
+  .msg h2{ margin:0 0 8px; font-size:20px; }
+  .msg p{ margin:0; font-size:15px; line-height:1.5; }
+  .msg.ok{ background:rgba(201,162,75,.12); border:1px solid var(--accento); }
+  .msg.ok h2{ color:var(--accento); }
+  .msg.warn{ background:rgba(255,255,255,.06); border:1px solid #555; }
+  .msg.err{ background:rgba(229,72,72,.12); border:1px solid #e54848; }
+  .msg.err h2{ color:#ff7a7a; }
+  .footer{ margin-top:34px; font-size:11px; color:#444; letter-spacing:.05em; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div id="brandHead"></div>
+    <h1 id="titolo">Attiva il tuo buono regalo</h1>
+    <p class="sub" id="sottotitolo">Inserisci qui il codice che trovi sul tuo foglio</p>
+
+    <form id="form" autocomplete="off">
+      <input id="code" name="code" inputmode="text" maxlength="8"
+             placeholder="AA00AA" aria-label="Codice buono" />
+      <button id="btn" type="submit">Attiva il buono</button>
+    </form>
+
+    <div class="msg" id="msg"><h2 id="msgT"></h2><p id="msgP"></p></div>
+    <div class="footer" id="brandFoot"></div>
+  </main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  const CFG = (window.PROMO_CONFIG || {});
+  const B = CFG.BRAND || {};
+  if (B.accento) document.documentElement.style.setProperty('--accento', B.accento);
+
+  // logo o nome brand
+  const head = document.getElementById('brandHead');
+  if (B.logoUrl) {
+    const img = new Image();
+    img.className = 'logo'; img.alt = B.nome || 'logo'; img.src = B.logoUrl;
+    img.onerror = () => { head.innerHTML = '<div class="logo-fallback">'+(B.nome||'')+'</div>'; };
+    head.appendChild(img);
+  } else if (B.nome) {
+    head.innerHTML = '<div class="logo-fallback">'+B.nome+'</div>';
+  }
+  if (B.titolo) document.getElementById('titolo').textContent = B.titolo;
+  if (B.sottotitolo) document.getElementById('sottotitolo').textContent = B.sottotitolo;
+  if (B.nome) document.getElementById('brandFoot').textContent = B.nome;
+
+  // client supabase
+  let sb = null;
+  if (CFG.SUPABASE_URL && CFG.SUPABASE_URL.startsWith('http') && CFG.SUPABASE_ANON_KEY) {
+    sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+  }
+
+  const input = document.getElementById('code');
+  const btn   = document.getElementById('btn');
+  const msg   = document.getElementById('msg');
+  const msgT  = document.getElementById('msgT');
+  const msgP  = document.getElementById('msgP');
+
+  // mostra sempre in maiuscolo mentre si scrive
+  input.addEventListener('input', () => {
+    input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+  });
+
+  function show(type, titolo, testo){
+    msg.className = 'msg show ' + type;
+    msgT.textContent = titolo; msgP.textContent = testo;
+  }
+
+  document.getElementById('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = input.value.trim();
+    if (code.length < 6){ show('err','Codice incompleto','Il codice è composto da 6 caratteri (es. AA00AA).'); return; }
+    if (!sb){ show('warn','Configurazione mancante','Imposta Supabase in config.js per attivare i buoni.'); return; }
+
+    btn.disabled = true; btn.textContent = 'Attivazione…';
+    try {
+      const { data, error } = await sb.rpc('attiva_buono', { p_code: code });
+      if (error) throw error;
+      if (data && data.ok){
+        show('ok', B.ctaTitolo || 'Buono attivato!',
+                   B.ctaTesto  || data.messaggio || 'Vieni in negozio con il tuo codice.');
+        document.getElementById('form').style.display = 'none';
+      } else {
+        show('err', 'Attenzione', (data && data.messaggio) || 'Codice non valido.');
+      }
+    } catch(err){
+      show('err','Errore','Si è verificato un problema. Riprova tra poco.');
+      console.error(err);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Attiva il buono';
+    }
+  });
+</script>
+</body>
+</html>

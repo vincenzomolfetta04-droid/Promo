@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verifica buono — Personale</title>
+<style>
+  :root{ --blu:#1f6feb; --ok:#1a7f37; --warn:#9a6700; --err:#cf222e; --bg:#f4f5f7; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; }
+  body{ background:var(--bg); color:#1b1f24; min-height:100dvh; padding:20px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex; align-items:flex-start; justify-content:center; }
+  .wrap{ width:100%; max-width:440px; }
+  .box{ background:#fff; border:1px solid #e3e6ea; border-radius:16px; padding:24px; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+  .topbar{ display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; }
+  .pv{ font-weight:700; font-size:15px; }
+  .pv small{ display:block; color:#6a737d; font-weight:500; font-size:12px; }
+  .link{ background:none; border:0; color:var(--blu); font-size:13px; cursor:pointer; padding:4px; }
+  h1{ font-size:20px; margin:0 0 4px; }
+  p.hint{ color:#6a737d; font-size:14px; margin:0 0 20px; }
+  label{ display:block; font-size:13px; font-weight:600; margin:14px 0 6px; }
+  input{ width:100%; padding:14px; font-size:16px; border:1.5px solid #d0d7de; border-radius:11px; outline:none; }
+  input:focus{ border-color:var(--blu); }
+  input#code{ text-align:center; font-size:30px; font-weight:700; letter-spacing:.3em; text-transform:uppercase; }
+  button.primary{ width:100%; margin-top:18px; padding:16px; font-size:17px; font-weight:700;
+    border:0; border-radius:12px; background:var(--blu); color:#fff; cursor:pointer; }
+  button.primary:disabled{ opacity:.5; }
+  .res{ margin-top:20px; border-radius:14px; padding:22px; text-align:center; display:none; }
+  .res.show{ display:block; }
+  .res .ico{ font-size:34px; font-weight:900; width:56px; height:56px; line-height:56px; border-radius:50%; margin:0 auto 10px; color:#fff; }
+  .res h2{ margin:0 0 6px; font-size:21px; letter-spacing:.02em; }
+  .res p{ margin:0; font-size:15px; line-height:1.45; }
+  .res.ok   { background:#e9f5ec; } .res.ok .ico{ background:var(--ok);} .res.ok h2{ color:var(--ok);}
+  .res.warn { background:#fdf5e6; } .res.warn .ico{ background:var(--warn);} .res.warn h2{ color:var(--warn);}
+  .res.err  { background:#fbe9ea; } .res.err .ico{ background:var(--err);} .res.err h2{ color:var(--err);}
+  .err-login{ color:var(--err); font-size:14px; margin-top:12px; display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- LOGIN -->
+  <div class="box" id="viewLogin">
+    <h1>Area personale</h1>
+    <p class="hint">Accedi con il nome del punto vendita e il PIN.</p>
+    <form id="formLogin" autocomplete="off">
+      <label for="nome">Punto vendita</label>
+      <input id="nome" list="pvlist" placeholder="Es. Negozio Milano" />
+      <datalist id="pvlist"></datalist>
+      <label for="pin">PIN</label>
+      <input id="pin" type="password" inputmode="numeric" placeholder="••••" />
+      <button class="primary" type="submit">Entra</button>
+      <div class="err-login" id="errLogin"></div>
+    </form>
+  </div>
+
+  <!-- VERIFICA -->
+  <div class="box" id="viewVerify" style="display:none">
+    <div class="topbar">
+      <div class="pv"><span id="pvNome"></span><small>Punto vendita attivo</small></div>
+      <button class="link" id="logout">Esci</button>
+    </div>
+    <h1>Verifica codice</h1>
+    <p class="hint">Inserisci il codice comunicato dal cliente.</p>
+    <form id="formVerify" autocomplete="off">
+      <input id="code" maxlength="8" placeholder="AA00AA" aria-label="Codice" />
+      <button class="primary" type="submit" id="btnV">Verifica</button>
+    </form>
+    <div class="res" id="res">
+      <div class="ico" id="resI"></div>
+      <h2 id="resT"></h2>
+      <p id="resP"></p>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  const CFG = (window.PROMO_CONFIG || {});
+  let sb = null;
+  if (CFG.SUPABASE_URL && CFG.SUPABASE_URL.startsWith('http') && CFG.SUPABASE_ANON_KEY)
+    sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+
+  const KEY = 'promo_staff_pv';
+  const $ = id => document.getElementById(id);
+  const viewLogin = $('viewLogin'), viewVerify = $('viewVerify');
+
+  function sessione(){ try { return JSON.parse(localStorage.getItem(KEY)); } catch(e){ return null; } }
+
+  function mostraVerifica(nome){
+    $('pvNome').textContent = nome;
+    viewLogin.style.display='none'; viewVerify.style.display='block';
+  }
+  function mostraLogin(){
+    localStorage.removeItem(KEY);
+    viewVerify.style.display='none'; viewLogin.style.display='block';
+    $('res').className='res'; $('code').value='';
+  }
+
+  // precarica elenco PV nel datalist
+  (async () => {
+    if (!sb) return;
+    const { data } = await sb.rpc('elenco_punti_vendita');
+    if (Array.isArray(data)) $('pvlist').innerHTML = data.map(n => '<option value="'+n+'">').join('');
+  })();
+
+  // sessione già attiva?
+  const s = sessione();
+  if (s && s.nome) mostraVerifica(s.nome);
+
+  // LOGIN
+  $('formLogin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('errLogin').style.display='none';
+    const nome = $('nome').value.trim(), pin = $('pin').value.trim();
+    if (!nome || !pin) return;
+    if (!sb){ $('errLogin').textContent='Configurazione Supabase mancante (config.js).'; $('errLogin').style.display='block'; return; }
+    const { data, error } = await sb.rpc('login_pv', { p_nome: nome, p_pin: pin });
+    if (error || !data || !data.ok){
+      $('errLogin').textContent = (data && data.messaggio) || 'Accesso non riuscito.';
+      $('errLogin').style.display='block'; return;
+    }
+    localStorage.setItem(KEY, JSON.stringify({ nome: data.nome, pin }));
+    $('pin').value=''; mostraVerifica(data.nome);
+  });
+
+  // auto-maiuscolo
+  $('code').addEventListener('input', () => {
+    $('code').value = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+  });
+
+  // VERIFICA
+  $('formVerify').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const sess = sessione(); if (!sess){ mostraLogin(); return; }
+    const code = $('code').value.trim();
+    if (code.length < 6) return;
+    $('btnV').disabled=true; $('btnV').textContent='Verifica…';
+    try {
+      const { data, error } = await sb.rpc('verifica_buono', { p_nome: sess.nome, p_pin: sess.pin, p_code: code });
+      if (error) throw error;
+      if (data && data.auth === false){ alert('Sessione scaduta, rifai il login.'); mostraLogin(); return; }
+      const esito = data.esito;
+      let tipo='err', ico='✕';
+      if (esito==='valido'){ tipo='ok'; ico='✓'; }
+      else if (esito==='non_attivato' || esito==='gia_utilizzato' || esito==='scaduto'){ tipo='warn'; ico='!'; }
+      const res=$('res');
+      res.className='res show '+tipo;
+      $('resI').textContent=ico;
+      $('resT').textContent=data.titolo || (data.ok?'VALIDO':'NON VALIDO');
+      $('resP').textContent=data.messaggio || '';
+      $('code').value=''; $('code').focus();
+    } catch(err){
+      const res=$('res'); res.className='res show err';
+      $('resI').textContent='✕'; $('resT').textContent='ERRORE'; $('resP').textContent='Problema di connessione. Riprova.';
+      console.error(err);
+    } finally {
+      $('btnV').disabled=false; $('btnV').textContent='Verifica';
+    }
+  });
+
+  $('logout').addEventListener('click', mostraLogin);
+</script>
+</body>
+</html>

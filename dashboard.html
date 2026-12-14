@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard promo</title>
+<style>
+  :root{ --blu:#1f6feb; --ok:#1a7f37; --warn:#9a6700; --err:#cf222e; --bg:#f4f5f7; --bd:#e3e6ea; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; }
+  body{ background:var(--bg); color:#1b1f24; min-height:100dvh;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  .box{ background:#fff; border:1px solid var(--bd); border-radius:16px; padding:22px; }
+  button{ font-family:inherit; }
+  .primary{ padding:12px 18px; font-size:15px; font-weight:700; border:0; border-radius:10px; background:var(--blu); color:#fff; cursor:pointer; }
+  .primary:disabled{ opacity:.5; }
+  .ghost{ padding:9px 14px; font-size:14px; border:1px solid var(--bd); border-radius:10px; background:#fff; cursor:pointer; }
+  input,select{ padding:11px 12px; font-size:15px; border:1.5px solid #d0d7de; border-radius:10px; outline:none; background:#fff; }
+  input:focus,select:focus{ border-color:var(--blu); }
+  label{ font-size:13px; font-weight:600; display:block; margin-bottom:5px; }
+
+  /* LOGIN */
+  #login{ max-width:380px; margin:10vh auto; padding:0 20px; }
+  #login .box{ padding:28px; }
+  #login h1{ font-size:22px; margin:0 0 4px; } #login p{ color:#6a737d; margin:0 0 20px; font-size:14px; }
+  #login label{ margin-top:14px; } #login input{ width:100%; }
+  #login .primary{ width:100%; margin-top:20px; }
+  #loginErr{ color:var(--err); font-size:14px; margin-top:12px; display:none; }
+
+  /* APP */
+  #app{ display:none; max-width:1000px; margin:0 auto; padding:18px; }
+  header.bar{ display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px; }
+  header.bar h1{ font-size:20px; margin:0; }
+  nav.tabs{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+  nav.tabs button{ padding:9px 15px; font-size:14px; font-weight:600; border:1px solid var(--bd); background:#fff; border-radius:999px; cursor:pointer; color:#444; }
+  nav.tabs button.active{ background:#111; color:#fff; border-color:#111; }
+  section.tab{ display:none; } section.tab.active{ display:block; }
+
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .stat{ background:#fff; border:1px solid var(--bd); border-radius:14px; padding:16px; }
+  .stat .n{ font-size:30px; font-weight:800; line-height:1; } .stat .l{ font-size:13px; color:#6a737d; margin-top:6px; }
+  .stat.ok .n{ color:var(--ok);} .stat.warn .n{ color:var(--warn);} .stat.err .n{ color:var(--err);} .stat.blu .n{ color:var(--blu);}
+  .analisi{ background:#f0f6ff; border:1px solid #cfe0fb; border-radius:12px; padding:14px 16px; font-size:14.5px; line-height:1.5; margin-top:14px; }
+  h2.sec{ font-size:16px; margin:0 0 12px; } h3.sub{ font-size:14px; color:#444; margin:22px 0 10px; }
+  table{ width:100%; border-collapse:collapse; font-size:14px; }
+  th,td{ text-align:left; padding:9px 8px; border-bottom:1px solid #eef0f2; }
+  th{ font-size:12px; color:#6a737d; text-transform:uppercase; letter-spacing:.04em; }
+  .tag{ font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; }
+  .tag.valido{ background:#e9f5ec; color:var(--ok);} .tag.non_attivato{ background:#fdf5e6; color:var(--warn);}
+  .tag.gia_utilizzato{ background:#eef1f4; color:#57606a;} .tag.errato{ background:#fbe9ea; color:var(--err);} .tag.scaduto{ background:#f3eafc; color:#8250df;}
+  .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+  .muted{ color:#6a737d; font-size:13px; }
+  .ok-txt{ color:var(--ok); font-weight:600; }
+  .scroll{ overflow:auto; }
+  .note{ background:#fffbe6; border:1px solid #f2e3a2; border-radius:10px; padding:10px 12px; font-size:13.5px; margin-top:12px; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login">
+  <div class="box">
+    <h1>Dashboard promo</h1>
+    <p>Accedi con le tue credenziali.</p>
+    <form id="formLogin" autocomplete="off">
+      <label>Email</label><input id="email" type="email" />
+      <label>Password</label><input id="pw" type="password" />
+      <button class="primary" type="submit">Accedi</button>
+      <div id="loginErr"></div>
+    </form>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <header class="bar">
+    <h1>Dashboard promo</h1>
+    <div><span class="muted" id="who"></span> &nbsp; <button class="ghost" id="logout">Esci</button></div>
+  </header>
+
+  <nav class="tabs">
+    <button data-t="pano" class="active">Panoramica</button>
+    <button data-t="gen">Genera buoni</button>
+    <button data-t="ana">Analisi</button>
+    <button data-t="pv">Punti vendita</button>
+    <button data-t="imp">Impostazioni</button>
+  </nav>
+
+  <!-- PANORAMICA -->
+  <section class="tab active" id="pano">
+    <div class="box">
+      <h2 class="sec">Andamento generale</h2>
+      <div class="grid" id="panoGrid"></div>
+      <div class="analisi" id="panoTesto"></div>
+      <p class="muted" id="panoPromo" style="margin-top:14px"></p>
+    </div>
+  </section>
+
+  <!-- GENERA -->
+  <section class="tab" id="gen">
+    <div class="box">
+      <h2 class="sec">Genera nuovi buoni</h2>
+      <div class="row">
+        <div><label>Quanti buoni</label><input id="genN" type="number" min="1" max="100000" value="100" style="width:140px"></div>
+        <div><label>Etichetta lotto (facoltativa)</label><input id="genLotto" placeholder="es. Natale 2026" style="width:200px"></div>
+        <button class="primary" id="genBtn">Genera</button>
+      </div>
+      <div id="genMsg" class="muted" style="margin-top:14px"></div>
+      <div class="row" id="genDl" style="margin-top:14px; display:none">
+        <button class="ghost" id="dlLotto">Scarica CSV di questo lotto</button>
+        <button class="ghost" id="dlAll">Scarica CSV di tutti i buoni</button>
+      </div>
+      <div class="note">I codici hanno formato <b>AA00AA</b> (lettere senza I/O, cifre senza 0/1, per evitare errori di lettura). Il numero generato lo decidi tu.</div>
+    </div>
+    <div class="box" style="margin-top:14px">
+      <h2 class="sec">Esporta</h2>
+      <p class="muted">Scarica tutti i codici con il loro stato (per archivio o per la stampa unione).</p>
+      <button class="ghost" id="dlAll2">Scarica CSV di tutti i buoni</button>
+    </div>
+  </section>
+
+  <!-- ANALISI -->
+  <section class="tab" id="ana">
+    <div class="box">
+      <h2 class="sec">Analisi verifiche</h2>
+      <div class="row">
+        <div><label>Punto vendita</label><select id="fPv"><option value="">Tutti i punti vendita</option></select></div>
+        <div><label>Dal</label><input id="fDa" type="date"></div>
+        <div><label>Al</label><input id="fA" type="date"></div>
+        <button class="primary" id="anaBtn">Aggiorna</button>
+      </div>
+      <div class="grid" id="anaGrid" style="margin-top:16px"></div>
+      <div class="analisi" id="anaTesto"></div>
+
+      <h3 class="sub">Ultime verifiche</h3>
+      <div class="scroll">
+        <table id="anaTab">
+          <thead><tr><th>Data e ora</th><th>Punto vendita</th><th>Codice</th><th>Esito</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PUNTI VENDITA -->
+  <section class="tab" id="pv">
+    <div class="box">
+      <h2 class="sec">Punti vendita</h2>
+      <p class="muted">Crea un accesso per ogni negozio: il personale userà <b>nome + PIN</b> nella pagina di verifica.</p>
+      <div class="row">
+        <div><label>Nome punto vendita</label><input id="pvNome" placeholder="es. Negozio Milano"></div>
+        <div><label>PIN</label><input id="pvPin" placeholder="es. 4821"></div>
+        <button class="primary" id="pvAdd">Aggiungi</button>
+      </div>
+      <div id="pvMsg" class="muted" style="margin-top:10px"></div>
+      <div class="scroll" style="margin-top:14px">
+        <table id="pvTab">
+          <thead><tr><th>Nome</th><th>PIN</th><th>Stato</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- IMPOSTAZIONI -->
+  <section class="tab" id="imp">
+    <div class="box">
+      <h2 class="sec">Durata della promozione</h2>
+      <p class="muted">La promo è valida fino alla fine di questa data (ora italiana). Dopo, attivazioni e verifiche risultano "scaduto".</p>
+      <div class="row">
+        <div><label>Valida fino al</label><input id="impData" type="date"></div>
+        <button class="primary" id="impSave">Salva</button>
+      </div>
+      <div id="impMsg" class="muted" style="margin-top:10px"></div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  const CFG = (window.PROMO_CONFIG || {});
+  const $ = id => document.getElementById(id);
+  let sb = null;
+  if (CFG.SUPABASE_URL && CFG.SUPABASE_URL.startsWith('http') && CFG.SUPABASE_ANON_KEY)
+    sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+
+  let pvMap = {};          // id -> nome
+  let ultimoLotto = [];    // codici dell'ultima generazione
+
+  const fmtDate = ts => ts ? new Date(ts).toLocaleString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
+  const esitoLabel = {valido:'Valido (usato)',non_attivato:'Non attivato',gia_utilizzato:'Già utilizzato',errato:'Errato',scaduto:'Scaduto'};
+
+  // ---------- AUTH ----------
+  async function init(){
+    if (!sb){ $('loginErr').textContent='Configura Supabase in config.js.'; $('loginErr').style.display='block'; return; }
+    const { data } = await sb.auth.getSession();
+    if (data.session) entra(data.session);
+  }
+  function entra(session){
+    $('login').style.display='none'; $('app').style.display='block';
+    $('who').textContent = session.user.email;
+    caricaTutto();
+  }
+  $('formLogin').addEventListener('submit', async e => {
+    e.preventDefault(); $('loginErr').style.display='none';
+    const { data, error } = await sb.auth.signInWithPassword({ email:$('email').value.trim(), password:$('pw').value });
+    if (error){ $('loginErr').textContent='Accesso non riuscito: '+error.message; $('loginErr').style.display='block'; return; }
+    entra(data.session);
+  });
+  $('logout').addEventListener('click', async ()=>{ await sb.auth.signOut(); location.reload(); });
+
+  // ---------- TABS ----------
+  document.querySelectorAll('nav.tabs button').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      document.querySelectorAll('nav.tabs button').forEach(x=>x.classList.remove('active'));
+      document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active'); $(b.dataset.t).classList.add('active');
+    });
+  });
+
+  // ---------- CARICAMENTO ----------
+  async function caricaTutto(){
+    await caricaPv();
+    await caricaPanoramica();
+    await caricaImpostazioni();
+    await aggiornaAnalisi();
+  }
+
+  function card(n,label,cls){ return '<div class="stat '+(cls||'')+'"><div class="n">'+n+'</div><div class="l">'+label+'</div></div>'; }
+
+  async function caricaPanoramica(){
+    const { data, error } = await sb.rpc('statistiche_generali');
+    if (error){ console.error(error); return; }
+    const d = data || {};
+    const nonUtil = (d.generati||0) - (d.utilizzati||0);
+    const tasso = d.generati ? Math.round((d.utilizzati/d.generati)*100) : 0;
+    const tassoAtt = d.generati ? Math.round((d.attivati_online/d.generati)*100) : 0;
+    $('panoGrid').innerHTML =
+      card(d.generati||0,'Buoni generati','blu') +
+      card(d.attivati_online||0,'Attivati online','') +
+      card(d.utilizzati||0,'Usati in negozio','ok') +
+      card(nonUtil,'Non ancora usati','warn') +
+      card(d.mai_attivati||0,'Mai attivati','');
+    $('panoTesto').innerHTML =
+      'Finora hai generato <b>'+(d.generati||0)+'</b> buoni. '+
+      '<b>'+(d.attivati_online||0)+'</b> sono stati attivati online ('+tassoAtt+'%) e '+
+      '<b>'+(d.utilizzati||0)+'</b> sono stati riscattati in negozio '+
+      '(tasso di utilizzo '+tasso+'%). '+
+      'Restano <b>'+(d.attivati_non_usati||0)+'</b> buoni attivati ma non ancora usati in negozio.';
+  }
+
+  async function caricaPv(){
+    const { data } = await sb.from('punti_vendita').select('*').order('nome');
+    pvMap = {}; const sel=$('fPv'); sel.innerHTML='<option value="">Tutti i punti vendita</option>';
+    const tb=$('pvTab').querySelector('tbody'); tb.innerHTML='';
+    (data||[]).forEach(p=>{
+      pvMap[p.id]=p.nome;
+      sel.innerHTML += '<option value="'+p.id+'">'+p.nome+'</option>';
+      tb.innerHTML += '<tr><td>'+p.nome+'</td><td>'+p.pin+'</td><td>'+(p.attivo?'<span class="ok-txt">attivo</span>':'disattivato')+
+        '</td><td style="text-align:right"><button class="ghost" data-id="'+p.id+'" data-on="'+p.attivo+'">'+(p.attivo?'Disattiva':'Attiva')+'</button></td></tr>';
+    });
+    tb.querySelectorAll('button').forEach(btn=>btn.addEventListener('click', async ()=>{
+      await sb.from('punti_vendita').update({ attivo: !(btn.dataset.on==='true') }).eq('id', btn.dataset.id);
+      caricaPv();
+    }));
+  }
+
+  $('pvAdd').addEventListener('click', async ()=>{
+    const nome=$('pvNome').value.trim(), pin=$('pvPin').value.trim();
+    if (!nome||!pin){ $('pvMsg').textContent='Inserisci nome e PIN.'; return; }
+    const { error } = await sb.from('punti_vendita').insert({ nome, pin });
+    if (error){ $('pvMsg').textContent='Errore: '+error.message; return; }
+    $('pvNome').value=''; $('pvPin').value=''; $('pvMsg').textContent='Punto vendita aggiunto.'; caricaPv();
+  });
+
+  // ---------- GENERAZIONE ----------
+  $('genBtn').addEventListener('click', async ()=>{
+    const n=parseInt($('genN').value,10); const lotto=$('genLotto').value.trim()||null;
+    if (!n||n<1){ $('genMsg').textContent='Indica un numero valido.'; return; }
+    $('genBtn').disabled=true; $('genMsg').textContent='Generazione in corso…';
+    const { data, error } = await sb.rpc('genera_buoni', { p_n:n, p_lotto:lotto });
+    $('genBtn').disabled=false;
+    if (error){ $('genMsg').textContent='Errore: '+error.message; return; }
+    ultimoLotto = data||[];
+    $('genMsg').innerHTML='Generati <b>'+ultimoLotto.length+'</b> buoni'+(lotto?' (lotto: '+lotto+')':'')+'.';
+    $('genDl').style.display='flex';
+    caricaPanoramica();
+  });
+  $('dlLotto').addEventListener('click', ()=>{
+    if (!ultimoLotto.length) return;
+    scaricaCSV('buoni-lotto.csv', 'codice\n' + ultimoLotto.join('\n') + '\n');
+  });
+  $('dlAll').addEventListener('click', esportaTutti);
+  $('dlAll2').addEventListener('click', esportaTutti);
+
+  async function esportaTutti(){
+    const { data, error } = await sb.from('buoni')
+      .select('code,stato,creato_at,attivato_at,utilizzato_at,utilizzato_pv,lotto').order('creato_at');
+    if (error){ alert('Errore export: '+error.message); return; }
+    let csv='codice;stato;lotto;creato;attivato_online;usato_in_negozio;punto_vendita\n';
+    (data||[]).forEach(b=>{
+      csv += [b.code, b.stato, b.lotto||'', fmtDate(b.creato_at), fmtDate(b.attivato_at),
+              fmtDate(b.utilizzato_at), (b.utilizzato_pv?pvMap[b.utilizzato_pv]||'':'')].join(';') + '\n';
+    });
+    scaricaCSV('tutti-i-buoni.csv', csv);
+  }
+
+  function scaricaCSV(nome, contenuto){
+    const blob=new Blob(['﻿'+contenuto],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nome; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }
+
+  // ---------- ANALISI ----------
+  $('anaBtn').addEventListener('click', aggiornaAnalisi);
+  async function aggiornaAnalisi(){
+    const pv=$('fPv').value||null;
+    const da=$('fDa').value ? $('fDa').value+'T00:00:00+01:00' : null;
+    const a =$('fA').value  ? $('fA').value +'T23:59:59+01:00' : null;
+
+    const { data, error } = await sb.rpc('statistiche_verifiche', { p_pv_id:pv, p_da:da, p_a:a });
+    if (error){ console.error(error); return; }
+    const d=data||{};
+    $('anaGrid').innerHTML =
+      card(d.valido||0,'Usati (validi)','ok') +
+      card(d.non_attivato||0,'Non utilizzati (procedura non completata)','warn') +
+      card(d.errato||0,'Errati (inesistenti)','err') +
+      card(d.gia_utilizzato||0,'Già utilizzati','') +
+      card(d.totali||0,'Verifiche totali','blu');
+
+    const nomePv = pv ? (pvMap[pv]||'') : 'tutti i punti vendita';
+    const tot=d.totali||0;
+    const perc = tot ? Math.round(((d.valido||0)/tot)*100) : 0;
+    $('anaTesto').innerHTML =
+      'Per <b>'+nomePv+'</b>'+(da||a?' nel periodo selezionato':'')+': '+
+      '<b>'+tot+'</b> verifiche totali — <b>'+(d.valido||0)+'</b> valide/usate ('+perc+'%), '+
+      '<b>'+(d.non_attivato||0)+'</b> con procedura online non completata dal cliente, '+
+      '<b>'+(d.errato||0)+'</b> con codice errato o inesistente'+
+      ((d.gia_utilizzato||0)?(', <b>'+d.gia_utilizzato+'</b> già usati in precedenza'):'')+'.';
+
+    // tabella ultime verifiche
+    let q=sb.from('verifiche').select('buono_code,esito,creato_at,pv_id').order('creato_at',{ascending:false}).limit(300);
+    if (pv) q=q.eq('pv_id',pv);
+    if (da) q=q.gte('creato_at',da);
+    if (a)  q=q.lte('creato_at',a);
+    const { data:vs } = await q;
+    const tb=$('anaTab').querySelector('tbody'); tb.innerHTML='';
+    (vs||[]).forEach(v=>{
+      tb.innerHTML += '<tr><td>'+fmtDate(v.creato_at)+'</td><td>'+(pvMap[v.pv_id]||'-')+'</td><td><b>'+(v.buono_code||'')+
+        '</b></td><td><span class="tag '+v.esito+'">'+(esitoLabel[v.esito]||v.esito)+'</span></td></tr>';
+    });
+    if (!vs||!vs.length) tb.innerHTML='<tr><td colspan="4" class="muted">Nessuna verifica per questo filtro.</td></tr>';
+  }
+
+  // ---------- IMPOSTAZIONI ----------
+  async function caricaImpostazioni(){
+    const { data } = await sb.from('impostazioni').select('*').eq('chiave','promo_valid_until').maybeSingle();
+    let d='2027-01-03';
+    if (data && data.valore) d = data.valore.slice(0,10);
+    $('impData').value=d;
+    const fine = data && data.valore ? new Date(data.valore) : null;
+    if (fine){
+      const giorni = Math.ceil((fine - new Date())/86400000);
+      $('panoPromo').textContent = 'Promozione valida fino al '+fine.toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'long',year:'numeric'})+
+        (giorni>=0?(' — mancano '+giorni+' giorni.'):' — TERMINATA.');
+    }
+  }
+  $('impSave').addEventListener('click', async ()=>{
+    const d=$('impData').value; if(!d) return;
+    const valore=d+'T23:59:59+01:00';
+    const { error } = await sb.from('impostazioni').upsert({ chiave:'promo_valid_until', valore });
+    $('impMsg').textContent = error ? ('Errore: '+error.message) : 'Salvato.';
+    caricaImpostazioni();
+  });
+
+  init();
+</script>
+</body>
+</html>
