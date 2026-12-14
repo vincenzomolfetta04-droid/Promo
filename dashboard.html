@@ -63,8 +63,7 @@
     <h1>Dashboard promo</h1>
     <p>Accedi con le tue credenziali.</p>
     <form id="formLogin" autocomplete="off">
-      <label>Email</label><input id="email" type="email" />
-      <label>Password</label><input id="pw" type="password" />
+      <label>Password</label><input id="pw" type="password" autofocus />
       <button class="primary" type="submit">Accedi</button>
       <div id="loginErr"></div>
     </form>
@@ -81,6 +80,7 @@
   <nav class="tabs">
     <button data-t="pano" class="active">Panoramica</button>
     <button data-t="gen">Genera buoni</button>
+    <button data-t="conv">Conversione</button>
     <button data-t="ana">Analisi</button>
     <button data-t="pv">Punti vendita</button>
     <button data-t="imp">Impostazioni</button>
@@ -101,8 +101,9 @@
     <div class="box">
       <h2 class="sec">Genera nuovi buoni</h2>
       <div class="row">
-        <div><label>Quanti buoni</label><input id="genN" type="number" min="1" max="100000" value="100" style="width:140px"></div>
-        <div><label>Etichetta lotto (facoltativa)</label><input id="genLotto" placeholder="es. Natale 2026" style="width:200px"></div>
+        <div><label>Quanti buoni</label><input id="genN" type="number" min="1" max="100000" value="50" style="width:120px"></div>
+        <div><label>Per quale punto vendita</label><select id="genPv" style="min-width:200px"></select></div>
+        <div><label>Etichetta lotto (facoltativa)</label><input id="genLotto" placeholder="es. Natale 2026" style="width:180px"></div>
         <button class="primary" id="genBtn">Genera</button>
       </div>
       <div id="genMsg" class="muted" style="margin-top:14px"></div>
@@ -116,6 +117,21 @@
       <h2 class="sec">Esporta</h2>
       <p class="muted">Scarica tutti i codici con il loro stato (per archivio o per la stampa unione).</p>
       <button class="ghost" id="dlAll2">Scarica CSV di tutti i buoni</button>
+    </div>
+  </section>
+
+  <!-- CONVERSIONE -->
+  <section class="tab" id="conv">
+    <div class="box">
+      <h2 class="sec">Conversione per punto vendita</h2>
+      <p class="muted">Per ogni punto vendita: quanti buoni gli hai assegnato (alla generazione), quanti sono stati attivati online e usati in negozio, e il tasso di conversione (usati ÷ distribuiti).</p>
+      <div class="scroll">
+        <table id="convTab">
+          <thead><tr><th>Punto vendita</th><th>Numeri</th><th>Distribuiti</th><th>Attivati online</th><th>Usati</th><th>Conversione</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="analisi" id="convNote"></div>
     </div>
   </section>
 
@@ -185,6 +201,9 @@
   if (CFG.SUPABASE_URL && CFG.SUPABASE_URL.startsWith('http') && CFG.SUPABASE_ANON_KEY)
     sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
 
+  // email "interna" fissa: l'utente inserisce SOLO la password
+  const OWNER_EMAIL = "owner@promo.local";
+
   let pvMap = {};          // id -> nome
   let ultimoLotto = [];    // codici dell'ultima generazione
 
@@ -199,13 +218,18 @@
   }
   function entra(session){
     $('login').style.display='none'; $('app').style.display='block';
-    $('who').textContent = session.user.email;
+    $('who').textContent = 'Amministratore';
     caricaTutto();
   }
   $('formLogin').addEventListener('submit', async e => {
     e.preventDefault(); $('loginErr').style.display='none';
-    const { data, error } = await sb.auth.signInWithPassword({ email:$('email').value.trim(), password:$('pw').value });
-    if (error){ $('loginErr').textContent='Accesso non riuscito: '+error.message; $('loginErr').style.display='block'; return; }
+    const { data, error } = await sb.auth.signInWithPassword({ email:OWNER_EMAIL, password:$('pw').value });
+    if (error){
+      let m = error.message || '';
+      if (/confirm/i.test(m)) m = 'utente non confermato su Supabase (ricrealo con "Auto Confirm User" attivo).';
+      $('loginErr').textContent = 'Accesso non riuscito: ' + m;
+      $('loginErr').style.display='block'; return;
+    }
     entra(data.session);
   });
   $('logout').addEventListener('click', async ()=>{ await sb.auth.signOut(); location.reload(); });
@@ -223,8 +247,28 @@
   async function caricaTutto(){
     await caricaPv();
     await caricaPanoramica();
+    await caricaConversione();
     await caricaImpostazioni();
     await aggiornaAnalisi();
+  }
+
+  async function caricaConversione(){
+    const { data, error } = await sb.rpc('conversione_per_pv');
+    const tb=$('convTab').querySelector('tbody'); tb.innerHTML='';
+    if (error){ console.error(error); return; }
+    let totD=0, totU=0;
+    (data||[]).forEach(r=>{
+      const d=r.distribuiti||0, a=r.attivati||0, u=r.usati||0;
+      totD+=d; totU+=u;
+      const conv = d ? Math.round((u/d)*100) : 0;
+      const range = r.numero_min ? ('#'+r.numero_min+'–#'+r.numero_max) : '—';
+      tb.innerHTML += '<tr><td><b>'+r.pv+'</b></td><td>'+range+'</td><td>'+d+'</td><td>'+a+'</td><td>'+u+'</td><td><b>'+conv+'%</b></td></tr>';
+    });
+    if (!data || !data.length)
+      tb.innerHTML='<tr><td colspan="6" class="muted">Nessun punto vendita. Crea i PV in "Punti vendita", poi assegna i buoni scegliendo il PV in "Genera buoni".</td></tr>';
+    const convTot = totD ? Math.round((totU/totD)*100) : 0;
+    $('convNote').innerHTML = 'Totale buoni assegnati a un punto vendita: <b>'+totD+'</b>, di cui <b>'+totU+
+      '</b> usati in negozio. Conversione media: <b>'+convTot+'%</b>.';
   }
 
   function card(n,label,cls){ return '<div class="stat '+(cls||'')+'"><div class="n">'+n+'</div><div class="l">'+label+'</div></div>'; }
@@ -253,10 +297,12 @@
   async function caricaPv(){
     const { data } = await sb.from('punti_vendita').select('*').order('nome');
     pvMap = {}; const sel=$('fPv'); sel.innerHTML='<option value="">Tutti i punti vendita</option>';
+    const selG=$('genPv'); selG.innerHTML='<option value="">— generico (nessun punto vendita) —</option>';
     const tb=$('pvTab').querySelector('tbody'); tb.innerHTML='';
     (data||[]).forEach(p=>{
       pvMap[p.id]=p.nome;
-      sel.innerHTML += '<option value="'+p.id+'">'+p.nome+'</option>';
+      sel.innerHTML  += '<option value="'+p.id+'">'+p.nome+'</option>';
+      selG.innerHTML += '<option value="'+p.id+'">'+p.nome+'</option>';
       tb.innerHTML += '<tr><td>'+p.nome+'</td><td>'+p.pin+'</td><td>'+(p.attivo?'<span class="ok-txt">attivo</span>':'disattivato')+
         '</td><td style="text-align:right"><button class="ghost" data-id="'+p.id+'" data-on="'+p.attivo+'">'+(p.attivo?'Disattiva':'Attiva')+'</button></td></tr>';
     });
@@ -276,32 +322,39 @@
 
   // ---------- GENERAZIONE ----------
   $('genBtn').addEventListener('click', async ()=>{
-    const n=parseInt($('genN').value,10); const lotto=$('genLotto').value.trim()||null;
+    const n=parseInt($('genN').value,10);
+    const pv=$('genPv').value||null;
+    const lotto=$('genLotto').value.trim()||null;
     if (!n||n<1){ $('genMsg').textContent='Indica un numero valido.'; return; }
     $('genBtn').disabled=true; $('genMsg').textContent='Generazione in corso…';
-    const { data, error } = await sb.rpc('genera_buoni', { p_n:n, p_lotto:lotto });
+    const { data, error } = await sb.rpc('genera_buoni', { p_n:n, p_pv_id:pv, p_lotto:lotto });
     $('genBtn').disabled=false;
     if (error){ $('genMsg').textContent='Errore: '+error.message; return; }
     ultimoLotto = data||[];
-    $('genMsg').innerHTML='Generati <b>'+ultimoLotto.length+'</b> buoni'+(lotto?' (lotto: '+lotto+')':'')+'.';
+    const nums = ultimoLotto.map(x=>x.numero);
+    const range = nums.length ? (' — numeri #'+Math.min(...nums)+'–#'+Math.max(...nums)) : '';
+    const nomePv = pv ? (pvMap[pv]||'') : 'generico (nessun PV)';
+    $('genMsg').innerHTML='Generati <b>'+ultimoLotto.length+'</b> buoni per <b>'+nomePv+'</b>'+range+(lotto?' (lotto: '+lotto+')':'')+'.';
     $('genDl').style.display='flex';
-    caricaPanoramica();
+    caricaPanoramica(); caricaConversione();
   });
   $('dlLotto').addEventListener('click', ()=>{
     if (!ultimoLotto.length) return;
-    scaricaCSV('buoni-lotto.csv', 'codice\n' + ultimoLotto.join('\n') + '\n');
+    const righe = ultimoLotto.map(x=>x.numero+';'+x.code).join('\n');
+    scaricaCSV('buoni-lotto.csv', 'numero;codice\n' + righe + '\n');
   });
   $('dlAll').addEventListener('click', esportaTutti);
   $('dlAll2').addEventListener('click', esportaTutti);
 
   async function esportaTutti(){
     const { data, error } = await sb.from('buoni')
-      .select('code,stato,creato_at,attivato_at,utilizzato_at,utilizzato_pv,lotto').order('creato_at');
+      .select('numero,code,stato,pv_assegnato,lotto,creato_at,attivato_at,utilizzato_at,utilizzato_pv').order('numero');
     if (error){ alert('Errore export: '+error.message); return; }
-    let csv='codice;stato;lotto;creato;attivato_online;usato_in_negozio;punto_vendita\n';
+    let csv='numero;codice;stato;pv_assegnato;lotto;creato;attivato_online;usato_in_negozio;pv_riscatto\n';
     (data||[]).forEach(b=>{
-      csv += [b.code, b.stato, b.lotto||'', fmtDate(b.creato_at), fmtDate(b.attivato_at),
-              fmtDate(b.utilizzato_at), (b.utilizzato_pv?pvMap[b.utilizzato_pv]||'':'')].join(';') + '\n';
+      csv += [b.numero, b.code, b.stato, (b.pv_assegnato?pvMap[b.pv_assegnato]||'':''), b.lotto||'',
+              fmtDate(b.creato_at), fmtDate(b.attivato_at), fmtDate(b.utilizzato_at),
+              (b.utilizzato_pv?pvMap[b.utilizzato_pv]||'':'')].join(';') + '\n';
     });
     scaricaCSV('tutti-i-buoni.csv', csv);
   }
