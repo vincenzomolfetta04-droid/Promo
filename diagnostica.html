@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnostica</title>
+<style>
+  body{ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; background:#f4f5f7; color:#1b1f24; margin:0; padding:24px; }
+  .box{ max-width:560px; margin:0 auto; background:#fff; border:1px solid #e3e6ea; border-radius:16px; padding:24px; }
+  h1{ font-size:20px; margin:0 0 4px; } p.sub{ color:#6a737d; margin:0 0 18px; font-size:14px; }
+  .line{ padding:12px 14px; border-radius:10px; margin:10px 0; font-size:14px; line-height:1.45; border:1px solid #e3e6ea; }
+  .ok{ background:#e9f5ec; border-color:#bfe3c9; color:#1a7f37; }
+  .err{ background:#fbe9ea; border-color:#f2c3c6; color:#cf222e; }
+  .wait{ background:#eef1f4; color:#57606a; }
+  b.k{ font-family:monospace; }
+  label{ display:block; font-size:13px; font-weight:600; margin:16px 0 6px; }
+  input{ width:100%; padding:12px; font-size:16px; border:1.5px solid #d0d7de; border-radius:10px; box-sizing:border-box; }
+  button{ margin-top:14px; width:100%; padding:14px; font-size:16px; font-weight:700; border:0; border-radius:10px; background:#1f6feb; color:#fff; cursor:pointer; }
+  pre{ white-space:pre-wrap; word-break:break-word; background:#0d1117; color:#d1d9e0; padding:12px; border-radius:10px; font-size:12.5px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Diagnostica collegamento</h1>
+  <p class="sub">Questa pagina verifica config.js, il database e la password.</p>
+  <div id="c1" class="line wait">1) Controllo config.js…</div>
+  <div id="c2" class="line wait">2) Controllo collegamento al database…</div>
+
+  <label>Prova la password della dashboard</label>
+  <input id="pw" type="text" placeholder="TRF43211TRF" value="TRF43211TRF">
+  <button id="try">3) Prova login</button>
+  <div id="c3" class="line wait" style="margin-top:14px; display:none"></div>
+  <pre id="raw" style="display:none"></pre>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+  const OWNER_EMAIL = "owner@promo.local";
+  const CFG = (window.PROMO_CONFIG || {});
+  const $ = id => document.getElementById(id);
+  const set = (id,cls,txt)=>{ const e=$(id); e.className='line '+cls; e.innerHTML=txt; };
+
+  let sb = null;
+  // 1) config.js
+  const url = (CFG.SUPABASE_URL||'').trim();
+  const key = (CFG.SUPABASE_ANON_KEY||'').trim();
+  if(!url || !key){
+    set('c1','err','1) <b>config.js NON compilato</b>: URL o chiave mancanti. Compila config.js e ricarica.');
+  } else if(!url.startsWith('https://') || !url.includes('.supabase.co')){
+    set('c1','err','1) L\'URL non sembra valido: deve essere tipo <b class="k">https://xxxx.supabase.co</b>. Hai messo: <b class="k">'+url+'</b>');
+  } else {
+    set('c1','ok','1) config.js OK — URL: <b class="k">'+url+'</b><br>Chiave: <b class="k">'+key.slice(0,12)+'…</b> (lunghezza '+key.length+')');
+    sb = window.supabase.createClient(url,key);
+  }
+
+  // 2) collegamento al database
+  (async ()=>{
+    if(!sb){ set('c2','wait','2) Salto il test (manca config.js).'); return; }
+    try{
+      const { error } = await sb.rpc('elenco_punti_vendita');
+      if(error){
+        if(/Invalid API key|No API key|JWT/i.test(error.message))
+          set('c2','err','2) <b>Chiave non valida</b> per questo progetto. Ricontrolla URL + chiave (stesso progetto Supabase). Dettaglio: '+error.message);
+        else if(/function .*does not exist|Could not find the function|schema cache/i.test(error.message))
+          set('c2','err','2) Collegamento OK, ma <b>lo schema SQL non è stato caricato</b> (manca la funzione). Esegui schema.sql in Supabase. Dettaglio: '+error.message);
+        else
+          set('c2','err','2) Errore collegamento: '+error.message);
+      } else {
+        set('c2','ok','2) Collegamento al database <b>riuscito</b>: URL e chiave corretti.');
+      }
+    }catch(e){
+      set('c2','err','2) Impossibile raggiungere il server: '+(e.message||e)+'. Controlla l\'URL.');
+    }
+  })();
+
+  // 3) login
+  $('try').addEventListener('click', async ()=>{
+    $('c3').style.display='block'; $('raw').style.display='none';
+    if(!sb){ set('c3','err','Manca config.js.'); return; }
+    set('c3','wait','Provo il login…');
+    const { data, error } = await sb.auth.signInWithPassword({ email:OWNER_EMAIL, password:$('pw').value });
+    if(error){
+      let hint='';
+      if(/Invalid login credentials/i.test(error.message)) hint=' → la password NON corrisponde, oppure l\'utente owner@promo.local non è in QUESTO progetto. Fai "Reset password" sull\'utente.';
+      else if(/not confirmed/i.test(error.message)) hint=' → utente non confermato: ricrealo con "Auto Confirm User" attivo.';
+      else if(/Invalid API key/i.test(error.message)) hint=' → la chiave in config.js è di un altro progetto.';
+      set('c3','err','Login FALLITO: <b>'+error.message+'</b>'+hint);
+      $('raw').style.display='block'; $('raw').textContent=JSON.stringify(error,null,2);
+    } else {
+      set('c3','ok','Login RIUSCITO! La password funziona. Puoi usare la dashboard normalmente.');
+      await sb.auth.signOut();
+    }
+  });
+</script>
+</body>
+</html>
