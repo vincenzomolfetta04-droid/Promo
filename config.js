@@ -6,7 +6,7 @@
    Puoi anche personalizzare testi e logo della pagina cliente in BRAND.
    ===================================================================== */
 window.PROMO_CONFIG = {
-  SUPABASE_URL:      "https://lrueddoeygcdwxoaocdj.supabase.co/rest/v1/",   // es: https://abcdefgh.supabase.co
+  SUPABASE_URL:      "https://lrueddoeygcdwxoaocdj.supabase.co",   // es: https://abcdefgh.supabase.co
   SUPABASE_ANON_KEY: "sb_publishable_2AAjNEyGXgdQfpFEkcjBgA_tAacL363",   // la chiave "anon public" (lunga, inizia con eyJ...)
 
   BRAND: {
