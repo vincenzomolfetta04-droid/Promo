@@ -14,9 +14,9 @@ window.PROMO_CONFIG = {
   SUPABASE_ANON_KEY: "sb_publishable_2AAjNEyGXgdQfpFEkcjBgA_tAacL363",   // la chiave "anon public" (lunga, inizia con eyJ...)
 
   BRAND: {
-    nome:       "IL TUO BRAND",
-    logoUrl:    "assets/logo.svg",     // sostituisci con il tuo logo (PNG o SVG)
-    titolo:     "Attiva il tuo buono regalo",
+    nome:       "Chi veste TRAFORI, si Nota",
+    
+    titolo:     "Attiva il tuo buono regalo entro il 4 gennaio 2027",
     sottotitolo:"Inserisci qui il codice che trovi sul tuo foglio",
     // messaggio mostrato quando il buono viene attivato con successo:
     ctaTitolo:  "Buono attivato!",
