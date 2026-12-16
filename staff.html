@@ -43,10 +43,10 @@
   <!-- LOGIN -->
   <div class="box" id="viewLogin">
     <h1>Area personale</h1>
-    <p class="hint">Accedi con il nome del punto vendita e il PIN.</p>
+    <p class="hint">Accedi con il nome dello store e il PIN.</p>
     <form id="formLogin" autocomplete="off">
-      <label for="nome">Punto vendita</label>
-      <input id="nome" list="pvlist" placeholder="Es. Negozio Milano" />
+      <label for="nome">Nome store</label>
+      <input id="nome" list="pvlist" placeholder="Es. BARI" />
       <datalist id="pvlist"></datalist>
       <label for="pin">PIN</label>
       <input id="pin" type="password" inputmode="numeric" placeholder="••••" />
@@ -145,7 +145,7 @@
       if (data && data.auth === false){ alert('Sessione scaduta, rifai il login.'); mostraLogin(); return; }
       const esito = data.esito;
       let tipo='err', ico='✕';
-      if (esito==='valido'){ tipo='ok'; ico='✓'; }
+      if (esito==='valido'){ tipo='ok,RILASCIA SCONTO di €10 se il valore del carrello è maggiore di €49,90'; ico='✓'; }
       else if (esito==='non_attivato' || esito==='gia_utilizzato' || esito==='scaduto'){ tipo='warn'; ico='!'; }
       const res=$('res');
       res.className='res show '+tipo;
